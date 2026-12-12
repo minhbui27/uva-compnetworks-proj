@@ -1,0 +1,197 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1340" height="560" viewBox="0 0 1340 560">
+<defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="context-stroke"/></marker></defs>
+<rect width="1340" height="560" fill="#ffffff"/>
+<g>
+<text x="26" y="27.8" font-family="Helvetica, Arial, 'Liberation Sans', sans-serif" font-size="18" font-weight="bold" font-style="normal" fill="#000000" text-anchor="start">WVC in Hardware</text>
+</g>
+<rect x="20" y="110" width="110" height="70" rx="6" fill="#b0e3e6" stroke="#0e8088" stroke-width="1"/>
+<g>
+<text x="75.0" y="141.4" font-family="Helvetica, Arial, 'Liberation Sans', sans-serif" font-size="12" font-weight="normal" font-style="normal" fill="#000000" text-anchor="middle">Compute</text>
+<text x="75.0" y="156.4" font-family="Helvetica, Arial, 'Liberation Sans', sans-serif" font-size="12" font-weight="normal" font-style="normal" fill="#000000" text-anchor="middle">slice</text>
+</g>
+<rect x="160" y="60" width="310" height="340" rx="6" fill="#f5f5f5" stroke="#666666" stroke-width="1"/>
+<g>
+<text x="174" y="80.2" font-family="Helvetica, Arial, 'Liberation Sans', sans-serif" font-size="13" font-weight="bold" font-style="normal" fill="#000000" text-anchor="start">Network interface (NI)</text>
+</g>
+<polyline points="130,145 180,145" fill="none" stroke="#000000" stroke-width="1.5" marker-end="url(#ah)"/>
+<rect x="180" y="125" width="130" height="40" rx="0" fill="#ffffff" stroke="#000000" stroke-width="1"/>
+<g>
+<text x="245.0" y="148.6" font-family="Helvetica, Arial, 'Liberation Sans', sans-serif" font-size="11" font-weight="normal" font-style="normal" fill="#000000" text-anchor="middle">injection queue</text>
+</g>
+<rect x="180" y="190" width="270" height="130" rx="6" fill="#fff2cc" stroke="#d6b656" stroke-width="1"/>
+<g>
+<text x="194" y="208.9" font-family="Helvetica, Arial, 'Liberation Sans', sans-serif" font-size="12" font-weight="bold" font-style="normal" fill="#000000" text-anchor="start">vc_stamper (1 per NI)</text>
+</g>
+<g>
+<text x="194" y="236.4" font-family="Helvetica, Arial, 'Liberation Sans', sans-serif" font-size="11" font-weight="normal" font-style="normal" fill="#000000" text-anchor="start">now : cycle counter (W bits)</text>
+<text x="194" y="250.2" font-family="Helvetica, Arial, 'Liberation Sans', sans-serif" font-size="11" font-weight="normal" font-style="normal" fill="#000000" text-anchor="start">VC  : virtual clock (W bits)</text>
+<text x="194" y="263.9" font-family="Helvetica, Arial, 'Liberation Sans', sans-serif" font-size="11" font-weight="normal" font-style="normal" fill="#000000" text-anchor="start">stamp = max(now, VC) + incr</text>
+<text x="194" y="277.7" font-family="Helvetica, Arial, 'Liberation Sans', sans-serif" font-size="11" font-weight="normal" font-style="normal" fill="#000000" text-anchor="start">incr = C·S / w_j, set by software</text>
+</g>
+<polyline points="245,165 245,190" fill="none" stroke="#000000" stroke-width="1.2" marker-end="url(#ah)"/>
+<g>
+<text x="256" y="181.2" font-family="Helvetica, Arial, 'Liberation Sans', sans-serif" font-size="10" font-weight="normal" font-style="normal" fill="#444444" text-anchor="start">on inject</text>
+</g>
+<polyline points="450,300 480,300 480,349 503,349" fill="none" stroke="#000000" stroke-width="1.5" marker-end="url(#ah)"/>
+<g>
+<text x="469" y="353.2" font-family="Helvetica, Arial, 'Liberation Sans', sans-serif" font-size="10" font-weight="normal" font-style="normal" fill="#444444" text-anchor="end">stamped flit → router L</text>
+</g>
+<rect x="495" y="60" width="530" height="340" rx="6" fill="none" stroke="#000000" stroke-width="1" stroke-dasharray="6 4"/>
+<g>
+<text x="509" y="80.2" font-family="Helvetica, Arial, 'Liberation Sans', sans-serif" font-size="13" font-weight="bold" font-style="normal" fill="#000000" text-anchor="start">Router</text>
+</g>
+<g>
+<text x="535" y="120.9" font-family="Helvetica, Arial, 'Liberation Sans', sans-serif" font-size="12" font-weight="bold" font-style="normal" fill="#000000" text-anchor="end">N</text>
+</g>
+<rect x="545" y="100" width="40" height="34" rx="0" fill="#ffffff" stroke="#000000" stroke-width="1"/>
+<rect x="545" y="100" width="11" height="34" rx="0" fill="#fff2cc" stroke="#d6b656" stroke-width="1"/>
+<rect x="585" y="100" width="40" height="34" rx="0" fill="#ffffff" stroke="#000000" stroke-width="1"/>
+<rect x="585" y="100" width="11" height="34" rx="0" fill="#fff2cc" stroke="#d6b656" stroke-width="1"/>
+<rect x="625" y="100" width="40" height="34" rx="0" fill="#ffffff" stroke="#000000" stroke-width="1"/>
+<rect x="625" y="100" width="11" height="34" rx="0" fill="#fff2cc" stroke="#d6b656" stroke-width="1"/>
+<rect x="665" y="100" width="40" height="34" rx="0" fill="#ffffff" stroke="#000000" stroke-width="1"/>
+<rect x="665" y="100" width="11" height="34" rx="0" fill="#fff2cc" stroke="#d6b656" stroke-width="1"/>
+<polyline points="705,117.0 745,117.0" fill="none" stroke="#000000" stroke-width="1.1" marker-end="url(#ah)"/>
+<g>
+<text x="535" y="178.9" font-family="Helvetica, Arial, 'Liberation Sans', sans-serif" font-size="12" font-weight="bold" font-style="normal" fill="#000000" text-anchor="end">E</text>
+</g>
+<rect x="545" y="158" width="40" height="34" rx="0" fill="#ffffff" stroke="#000000" stroke-width="1"/>
+<rect x="545" y="158" width="11" height="34" rx="0" fill="#fff2cc" stroke="#d6b656" stroke-width="1"/>
+<rect x="585" y="158" width="40" height="34" rx="0" fill="#ffffff" stroke="#000000" stroke-width="1"/>
+<rect x="585" y="158" width="11" height="34" rx="0" fill="#fff2cc" stroke="#d6b656" stroke-width="1"/>
+<rect x="625" y="158" width="40" height="34" rx="0" fill="#ffffff" stroke="#000000" stroke-width="1"/>
+<rect x="625" y="158" width="11" height="34" rx="0" fill="#fff2cc" stroke="#d6b656" stroke-width="1"/>
+<rect x="665" y="158" width="40" height="34" rx="0" fill="#ffffff" stroke="#000000" stroke-width="1"/>
+<rect x="665" y="158" width="11" height="34" rx="0" fill="#fff2cc" stroke="#d6b656" stroke-width="1"/>
+<polyline points="705,175.0 745,175.0" fill="none" stroke="#000000" stroke-width="1.1" marker-end="url(#ah)"/>
+<g>
+<text x="535" y="236.9" font-family="Helvetica, Arial, 'Liberation Sans', sans-serif" font-size="12" font-weight="bold" font-style="normal" fill="#000000" text-anchor="end">S</text>
+</g>
+<rect x="545" y="216" width="40" height="34" rx="0" fill="#ffffff" stroke="#000000" stroke-width="1"/>
+<rect x="545" y="216" width="11" height="34" rx="0" fill="#fff2cc" stroke="#d6b656" stroke-width="1"/>
+<rect x="585" y="216" width="40" height="34" rx="0" fill="#ffffff" stroke="#000000" stroke-width="1"/>
+<rect x="585" y="216" width="11" height="34" rx="0" fill="#fff2cc" stroke="#d6b656" stroke-width="1"/>
+<rect x="625" y="216" width="40" height="34" rx="0" fill="#ffffff" stroke="#000000" stroke-width="1"/>
+<rect x="625" y="216" width="11" height="34" rx="0" fill="#fff2cc" stroke="#d6b656" stroke-width="1"/>
+<rect x="665" y="216" width="40" height="34" rx="0" fill="#ffffff" stroke="#000000" stroke-width="1"/>
+<rect x="665" y="216" width="11" height="34" rx="0" fill="#fff2cc" stroke="#d6b656" stroke-width="1"/>
+<polyline points="705,233.0 745,233.0" fill="none" stroke="#000000" stroke-width="1.1" marker-end="url(#ah)"/>
+<g>
+<text x="535" y="294.9" font-family="Helvetica, Arial, 'Liberation Sans', sans-serif" font-size="12" font-weight="bold" font-style="normal" fill="#000000" text-anchor="end">W</text>
+</g>
+<rect x="545" y="274" width="40" height="34" rx="0" fill="#ffffff" stroke="#000000" stroke-width="1"/>
+<rect x="545" y="274" width="11" height="34" rx="0" fill="#fff2cc" stroke="#d6b656" stroke-width="1"/>
+<rect x="585" y="274" width="40" height="34" rx="0" fill="#ffffff" stroke="#000000" stroke-width="1"/>
+<rect x="585" y="274" width="11" height="34" rx="0" fill="#fff2cc" stroke="#d6b656" stroke-width="1"/>
+<rect x="625" y="274" width="40" height="34" rx="0" fill="#ffffff" stroke="#000000" stroke-width="1"/>
+<rect x="625" y="274" width="11" height="34" rx="0" fill="#fff2cc" stroke="#d6b656" stroke-width="1"/>
+<rect x="665" y="274" width="40" height="34" rx="0" fill="#ffffff" stroke="#000000" stroke-width="1"/>
+<rect x="665" y="274" width="11" height="34" rx="0" fill="#fff2cc" stroke="#d6b656" stroke-width="1"/>
+<polyline points="705,291.0 745,291.0" fill="none" stroke="#000000" stroke-width="1.1" marker-end="url(#ah)"/>
+<g>
+<text x="535" y="352.9" font-family="Helvetica, Arial, 'Liberation Sans', sans-serif" font-size="12" font-weight="bold" font-style="normal" fill="#000000" text-anchor="end">L</text>
+</g>
+<rect x="545" y="332" width="40" height="34" rx="0" fill="#ffffff" stroke="#000000" stroke-width="1"/>
+<rect x="545" y="332" width="11" height="34" rx="0" fill="#fff2cc" stroke="#d6b656" stroke-width="1"/>
+<rect x="585" y="332" width="40" height="34" rx="0" fill="#ffffff" stroke="#000000" stroke-width="1"/>
+<rect x="585" y="332" width="11" height="34" rx="0" fill="#fff2cc" stroke="#d6b656" stroke-width="1"/>
+<rect x="625" y="332" width="40" height="34" rx="0" fill="#ffffff" stroke="#000000" stroke-width="1"/>
+<rect x="625" y="332" width="11" height="34" rx="0" fill="#fff2cc" stroke="#d6b656" stroke-width="1"/>
+<rect x="665" y="332" width="40" height="34" rx="0" fill="#ffffff" stroke="#000000" stroke-width="1"/>
+<rect x="665" y="332" width="11" height="34" rx="0" fill="#fff2cc" stroke="#d6b656" stroke-width="1"/>
+<polyline points="705,349.0 745,349.0" fill="none" stroke="#000000" stroke-width="1.1" marker-end="url(#ah)"/>
+<g>
+<text x="639.0" y="394.2" font-family="Helvetica, Arial, 'Liberation Sans', sans-serif" font-size="10" font-weight="normal" font-style="normal" fill="#444444" text-anchor="middle">input FIFOs: 4 slots each;</text>
+</g>
+<rect x="740" y="386" width="11" height="12" rx="0" fill="#fff2cc" stroke="#d6b656" stroke-width="1"/>
+<g>
+<text x="759" y="394.2" font-family="Helvetica, Arial, 'Liberation Sans', sans-serif" font-size="10" font-weight="normal" font-style="normal" fill="#444444" text-anchor="start">= stamp bits</text>
+</g>
+<rect x="745" y="92" width="150" height="290" rx="6" fill="#fff2cc" stroke="#d6b656" stroke-width="1"/>
+<g>
+<text x="820.0" y="114.4" font-family="Helvetica, Arial, 'Liberation Sans', sans-serif" font-size="12" font-weight="bold" font-style="normal" fill="#000000" text-anchor="middle">5 × min_arbiter</text>
+<text x="820.0" y="129.4" font-family="Helvetica, Arial, 'Liberation Sans', sans-serif" font-size="12" font-weight="bold" font-style="normal" fill="#000000" text-anchor="middle">(one per output)</text>
+</g>
+<g>
+<text x="822.0" y="180.8" font-family="Helvetica, Arial, 'Liberation Sans', sans-serif" font-size="11" font-weight="normal" font-style="normal" fill="#000000" text-anchor="middle">smallest stamp wins</text>
+<text x="822.0" y="194.6" font-family="Helvetica, Arial, 'Liberation Sans', sans-serif" font-size="11" font-weight="normal" font-style="normal" fill="#000000" text-anchor="middle">3-level comparator</text>
+<text x="822.0" y="208.3" font-family="Helvetica, Arial, 'Liberation Sans', sans-serif" font-size="11" font-weight="normal" font-style="normal" fill="#000000" text-anchor="middle">tree, no state</text>
+</g>
+<rect x="757" y="268" width="126" height="96" rx="6" fill="#f5f5f5" stroke="#666666" stroke-width="1"/>
+<g>
+<text x="820.0" y="300.5" font-family="Helvetica, Arial, 'Liberation Sans', sans-serif" font-size="10" font-weight="normal" font-style="normal" fill="#000000" text-anchor="middle">baseline:</text>
+<text x="820.0" y="313.0" font-family="Helvetica, Arial, 'Liberation Sans', sans-serif" font-size="10" font-weight="normal" font-style="normal" fill="#000000" text-anchor="middle">5 × rr_arbiter</text>
+<text x="820.0" y="325.5" font-family="Helvetica, Arial, 'Liberation Sans', sans-serif" font-size="10" font-weight="normal" font-style="normal" fill="#000000" text-anchor="middle">(pointer, 3 flops</text>
+<text x="820.0" y="338.0" font-family="Helvetica, Arial, 'Liberation Sans', sans-serif" font-size="10" font-weight="normal" font-style="normal" fill="#000000" text-anchor="middle">each)</text>
+</g>
+<polygon points="920,92 964,121.0 964,353.0 920,382" fill="#bac8d3" stroke="#23445d"/>
+<g transform="rotate(-90 942.0 237.0)">
+<text x="942.0" y="240.6" font-family="Helvetica, Arial, 'Liberation Sans', sans-serif" font-size="11" font-weight="bold" font-style="normal" fill="#000000" text-anchor="middle">Crossbar</text>
+</g>
+<polyline points="895,237 920,237" fill="none" stroke="#b85450" stroke-width="1.5" marker-end="url(#ah)"/>
+<polyline points="964,237 1015,237" fill="none" stroke="#000000" stroke-width="2" marker-end="url(#ah)"/>
+<g>
+<text x="994.0" y="258.0" font-family="Helvetica, Arial, 'Liberation Sans', sans-serif" font-size="10" font-weight="normal" font-style="normal" fill="#444444" text-anchor="middle">to N/E/S/W</text>
+<text x="994.0" y="270.5" font-family="Helvetica, Arial, 'Liberation Sans', sans-serif" font-size="10" font-weight="normal" font-style="normal" fill="#444444" text-anchor="middle">or NI</text>
+</g>
+<rect x="1050" y="60" width="275" height="128" rx="6" fill="#fff2cc" stroke="#d6b656" stroke-width="1"/>
+<g>
+<text x="1056" y="78.9" font-family="Helvetica, Arial, 'Liberation Sans', sans-serif" font-size="12" font-weight="bold" font-style="normal" fill="#000000" text-anchor="start">Added for WVC</text>
+</g>
+<g>
+<text x="1056" y="104.5" font-family="Helvetica, Arial, 'Liberation Sans', sans-serif" font-size="11" font-weight="normal" font-style="normal" fill="#000000" text-anchor="start">NI: 1 vc_stamper</text>
+<text x="1056" y="118.2" font-family="Helvetica, Arial, 'Liberation Sans', sans-serif" font-size="11" font-weight="normal" font-style="normal" fill="#000000" text-anchor="start">(2 W-bit registers, comparator, adder)</text>
+<text x="1056" y="131.9" font-family="Helvetica, Arial, 'Liberation Sans', sans-serif" font-size="11" font-weight="normal" font-style="normal" fill="#000000" text-anchor="start">Router: 5 min_arbiters replace</text>
+<text x="1056" y="145.7" font-family="Helvetica, Arial, 'Liberation Sans', sans-serif" font-size="11" font-weight="normal" font-style="normal" fill="#000000" text-anchor="start">the 5 rr_arbiters (no state)</text>
+<text x="1056" y="159.4" font-family="Helvetica, Arial, 'Liberation Sans', sans-serif" font-size="11" font-weight="normal" font-style="normal" fill="#000000" text-anchor="start">Every flit: + W stamp bits</text>
+</g>
+<rect x="1050" y="200" width="275" height="92" rx="6" fill="#d5e8d4" stroke="#82b366" stroke-width="1"/>
+<g>
+<text x="1056" y="218.9" font-family="Helvetica, Arial, 'Liberation Sans', sans-serif" font-size="12" font-weight="bold" font-style="normal" fill="#000000" text-anchor="start">Verified</text>
+</g>
+<g>
+<text x="1056" y="244.4" font-family="Helvetica, Arial, 'Liberation Sans', sans-serif" font-size="11" font-weight="normal" font-style="normal" fill="#000000" text-anchor="start">RTL vs. the Python model (cocotb):</text>
+<text x="1056" y="258.2" font-family="Helvetica, Arial, 'Liberation Sans', sans-serif" font-size="11" font-weight="normal" font-style="normal" fill="#000000" text-anchor="start">11 directed + random tests;</text>
+<text x="1056" y="271.9" font-family="Helvetica, Arial, 'Liberation Sans', sans-serif" font-size="11" font-weight="normal" font-style="normal" fill="#000000" text-anchor="start">planted bugs all caught</text>
+</g>
+<rect x="1050" y="304" width="275" height="96" rx="6" fill="#f8cecc" stroke="#b85450" stroke-width="1"/>
+<g>
+<text x="1056" y="322.9" font-family="Helvetica, Arial, 'Liberation Sans', sans-serif" font-size="12" font-weight="bold" font-style="normal" fill="#000000" text-anchor="start">Bounded counters</text>
+</g>
+<g>
+<text x="1056" y="348.4" font-family="Helvetica, Arial, 'Liberation Sans', sans-serif" font-size="11" font-weight="normal" font-style="normal" fill="#000000" text-anchor="start">A busy tenant&#x27;s VC runs ahead of</text>
+<text x="1056" y="362.2" font-family="Helvetica, Arial, 'Liberation Sans', sans-serif" font-size="11" font-weight="normal" font-style="normal" fill="#000000" text-anchor="start">now forever: W-bit counters wrap.</text>
+<text x="1056" y="375.9" font-family="Helvetica, Arial, 'Liberation Sans', sans-serif" font-size="11" font-weight="normal" font-style="normal" fill="#000000" text-anchor="start">Needs a periodic reset (as in PVC).</text>
+</g>
+<g>
+<text x="166" y="442.9" font-family="Helvetica, Arial, 'Liberation Sans', sans-serif" font-size="12" font-weight="bold" font-style="normal" fill="#000000" text-anchor="start">Flit format</text>
+</g>
+<rect x="160" y="454" width="120" height="34" rx="0" fill="#fff2cc" stroke="#d6b656" stroke-width="1"/>
+<g>
+<text x="220.0" y="474.6" font-family="Helvetica, Arial, 'Liberation Sans', sans-serif" font-size="11" font-weight="normal" font-style="normal" fill="#000000" text-anchor="middle">stamp (W bits)</text>
+</g>
+<rect x="280" y="454" width="80" height="34" rx="0" fill="#ffffff" stroke="#000000" stroke-width="1"/>
+<g>
+<text x="320.0" y="474.6" font-family="Helvetica, Arial, 'Liberation Sans', sans-serif" font-size="11" font-weight="normal" font-style="normal" fill="#000000" text-anchor="middle">tenant</text>
+</g>
+<rect x="360" y="454" width="90" height="34" rx="0" fill="#ffffff" stroke="#000000" stroke-width="1"/>
+<g>
+<text x="405.0" y="474.6" font-family="Helvetica, Arial, 'Liberation Sans', sans-serif" font-size="11" font-weight="normal" font-style="normal" fill="#000000" text-anchor="middle">dst (x, y)</text>
+</g>
+<rect x="450" y="454" width="120" height="34" rx="0" fill="#ffffff" stroke="#000000" stroke-width="1"/>
+<g>
+<text x="510.0" y="474.6" font-family="Helvetica, Arial, 'Liberation Sans', sans-serif" font-size="11" font-weight="normal" font-style="normal" fill="#000000" text-anchor="middle">pid, payload</text>
+</g>
+<g>
+<text x="596" y="467.7" font-family="Helvetica, Arial, 'Liberation Sans', sans-serif" font-size="11" font-weight="normal" font-style="normal" fill="#000000" text-anchor="start">The stamp rides on every link and sits in every buffer slot:</text>
+<text x="596" y="481.4" font-family="Helvetica, Arial, 'Liberation Sans', sans-serif" font-size="11" font-weight="normal" font-style="normal" fill="#000000" text-anchor="start">5 ports × 4 slots × W = 640 extra flip-flops per router at W = 32.</text>
+</g>
+<rect x="160" y="512" width="20" height="16" rx="0" fill="#fff2cc" stroke="#d6b656" stroke-width="1"/>
+<g>
+<text x="190" y="523.6" font-family="Helvetica, Arial, 'Liberation Sans', sans-serif" font-size="11" font-weight="normal" font-style="normal" fill="#000000" text-anchor="start">added for WVC</text>
+</g>
+<rect x="320" y="512" width="20" height="16" rx="0" fill="#ffffff" stroke="#000000" stroke-width="1"/>
+<g>
+<text x="350" y="523.6" font-family="Helvetica, Arial, 'Liberation Sans', sans-serif" font-size="11" font-weight="normal" font-style="normal" fill="#000000" text-anchor="start">baseline router / NI</text>
+</g>
+</svg>
