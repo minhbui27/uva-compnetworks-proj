@@ -1,7 +1,0 @@
-90 runs, suites: scaling
-  20/90 done, 229s
-  40/90 done, 345s
-  60/90 done, 404s
-  80/90 done, 430s
-  90/90 done, 437s
-wrote results/scaling.csv (360 rows)
