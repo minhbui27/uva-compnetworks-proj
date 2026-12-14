@@ -43,13 +43,31 @@ The artifact has two parts:
 
 ## Requirements
 
-* **Simulator and plots:** Python ≥ 3.9 standard library only for the
-  simulator; `matplotlib` for `plots.py`. Tested with Python 3.14 on Linux.
-* **RTL tests (optional):** cocotb ≥ 2.0 and Icarus Verilog ≥ 12. The easiest
-  way to get both is [oss-cad-suite](https://github.com/YosysHQ/oss-cad-suite-build)
-  (tested with cocotb 2.1, Icarus 14, Verilator 5.05, Yosys 0.69).
-* **Hardware:** any multi-core machine. The full evaluation uses all cores;
-  the scaling suite needs about 750 MB per worker.
+| Needed for | Install | Tested with |
+|---|---|---|
+| Simulator, tests, experiments | Python ≥ 3.9 (standard library only) | Python 3.14, Linux |
+| `plots.py` | `pip install matplotlib` | matplotlib 3.10 |
+| RTL tests (optional) | cocotb ≥ 2.0 and Icarus Verilog ≥ 12, both included in [oss-cad-suite](https://github.com/YosysHQ/oss-cad-suite-build) | cocotb 2.1, Icarus 14 |
+| Yosys check (optional) | included in oss-cad-suite | Yosys 0.69 |
+
+To install oss-cad-suite, download the archive for your platform from its
+[releases page](https://github.com/YosysHQ/oss-cad-suite-build/releases/latest),
+unpack it into your home directory, and put it on your `PATH`:
+
+```sh
+tar -xzf oss-cad-suite-linux-x64-*.tgz -C $HOME
+export PATH=$HOME/oss-cad-suite/bin:$HOME/oss-cad-suite/py3bin:$PATH
+python3 -c "import cocotb; print(cocotb.__version__)"   # should print 2.x
+iverilog -V | head -1
+```
+
+Instead of oss-cad-suite, you can also use `pip install cocotb` together with
+Icarus from your package manager (`sudo apt install iverilog`; Ubuntu 24.04
+or newer ships version 12). `reproduce.sh` skips the RTL tests if it cannot
+find cocotb and `iverilog`.
+
+The full evaluation runs on all cores; the scaling suite needs about 750 MB
+of memory per worker.
 
 ## Getting started (≈ 5 minutes)
 

@@ -1,0 +1,10 @@
+// Contiguous (rectangular) allocation: A=4, B=12, C=16, D=32 slices on 8x8.
+// Row = y (south is down), column = x. XY routes stay inside each rectangle.
+D0  D1  D2  D3  D4  D5  D6  D7
+D8  D9  D10 D11 D12 D13 D14 D15
+D16 D17 D18 D19 D20 D21 D22 D23
+D24 D25 D26 D27 D28 D29 D30 D31
+C0  C1  C2  C3  B0  B1  B2  B3
+C4  C5  C6  C7  B4  B5  B6  B7
+C8  C9  C10 C11 B8  B9  B10 B11
+C12 C13 C14 C15 A0  A1  A2  A3

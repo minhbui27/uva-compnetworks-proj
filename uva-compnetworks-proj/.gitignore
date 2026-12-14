@@ -1,0 +1,23 @@
+__pycache__/
+*.pyc
+hw/sim_build/
+results.xml
+# outputs of --quick smoke runs and ad-hoc sim.py runs
+results/*_quick.csv
+results/summary_quick.md
+grant_trace.csv
+tenants.csv
+links.csv
+# synthesis outputs (PDK-derived; not distributed)
+*.ddc
+*.sdf
+*.spef
+reports/
+figures/quick/
+report/*.aux
+report/*.bbl
+report/*.blg
+report/*.log
+report/*.out
+report/overleaf.zip
+report/overleaf/
