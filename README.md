@@ -1,7 +1,7 @@
-# Per-tenant fairness in a shared mesh NoC: artifact
+# Arbitration Policies for Multi-Tenant Fairness in On-Chip Interconnection Networks
 
-Code, scripts, and data for the project report *Per-tenant fairness for
-scattered sub-core slices in a mesh network-on-chip*.
+Artifact for the UVA Computer Networks course project by Minh Bui and
+Gordina Hodibert. The report is in [`report/main.pdf`](report/main.pdf).
 
 In the Sharing Architecture, cloud tenants rent sub-core *slices* that can be
 scattered across a 2D mesh. Tenants never talk to each other, but their
@@ -14,9 +14,11 @@ smallest stamp.
 The artifact has two parts:
 
 1. **A cycle-level Python simulator** with an evaluation harness that
-   produces every figure and table in the report (`figures/`, `results/`).
+   produces every result plot and number in Sec. VI of the report
+   (`figures/`, `results/`).
 2. **SystemVerilog RTL** for the RR arbiter, the WVC min-stamp arbiter and
    the WVC stamper, verified against the Python model with cocotb (`hw/`).
+3. **The report** (`report/`): LaTeX source, bibliography, and PDF.
 
 ## Repository layout
 
@@ -31,7 +33,10 @@ The artifact has two parts:
 | `reproduce.sh` | Runs everything above in order |
 | `allocations/` | Contiguous reference allocation (grid file) |
 | `results/` | The CSVs and summary tables used in the report |
-| `figures/` | Evaluation figures; `figures/slides/` has the diagram scripts |
+| `figures/` | Evaluation plots written by `plots.py` |
+| `figures/report/` | Report diagrams (draw.io/SVG sources) and place-and-route screenshots |
+| `figures/slides/` | Scripts that generate the diagrams (`python3 fig_*.py`) |
+| `report/` | Report source (`main.tex`, `refs.bib`); build with `make` (needs `pdflatex` and `bibtex`) |
 | `hw/` | RTL (`rtl/`), self-contained synthesis files (`synth/`), cocotb tests (`tb/`), `run_tests.py`; details in [`hw/README.md`](hw/README.md) |
 | `docs/simulator.md` | Simulator reference: classes, timing rules, metrics |
 | `docs/related_work.md` | Literature baselines and the numbers we compare against |
@@ -80,17 +85,19 @@ reproduces the committed `results/*.csv` byte for byte.
 
 ### Report figure / claim → artifact
 
-| Report item | Suite | Figure / table | Expected result |
+| Report item | Suite | Artifact output | Expected result |
 |---|---|---|---|
-| Fragmented vs contiguous allocation | `sweep` | `figures/0_allocations.png` | — |
-| Parking lot (RR unfair per flow) | `parking` | `figures/1_parking_lot.png`, summary "Parking lot" | RR 0.25 / 0.25 / 0.50; WVC 0.333 each; WVC with B at weight 4 (tenant clock): 0.25 / 0.50 / 0.25 |
-| Per-tenant throughput vs load | `sweep` | `figures/2_per_tenant_throughput.png` | All policies fair below ≈ 0.35 offered |
-| Fairness vs load (8×8) | `sweep` | `figures/3_fairness_vs_load.png`, summary "8×8 sweep" | Saturated min/max: RR 0.81, oldest 0.81, WVC 1.00 |
-| Throughput and latency | `sweep` | `figures/4_throughput_latency.png` | Throughput/slice RR 0.343, WVC 0.359; worst p99 RR 121, WVC 54 cycles |
-| Noisy neighbour | `aggressor` | `figures/5_aggressor.png`, summary "Aggressor" | D floods: victims' latency RR 99–159 cycles, WVC ≈ 10 |
-| Sensitivity to C | `period` | `figures/6_wvc_period.png`, summary "WVC period sweep" | C = 1–2 ≈ 0.81; C ≥ 4 ≥ 0.996 |
-| Mesh-size scaling | `scaling` | `figures/7_scaling.png`, summary "Mesh-size scaling" | 16×16 min/max: RR 0.73, oldest 0.89, WVC 1.00; p99 RR 750, WVC 102 |
-| RTL matches the model | — | `hw/run_tests.py` | 18/18 builds pass |
+| Sec. VI-A, Figs. 7–8: parking lot | `parking` | `figures/1_parking_lot.png`, summary "Parking lot" | RR 0.25 / 0.25 / 0.50; oldest 0.53 / 0.26 / 0.21; WVC 0.333 each; with B at 4 slices, WVC (tenant clock) 0.25 / 0.50 / 0.25 |
+| Sec. VI-B, Fig. 9: fairness vs load (8×8) | `sweep` | `figures/3_fairness_vs_load.png`, summary "8×8 sweep" | Saturated min/max: RR 0.81, oldest 0.81, WVC 1.00 |
+| Sec. VI-B, Fig. 10: throughput and latency | `sweep` | `figures/4_throughput_latency.png` | Throughput/slice RR 0.343, oldest 0.358, WVC 0.359; worst p99 RR 121, WVC 54 cycles |
+| Sec. VI-C, Fig. 11: mesh-size scaling | `scaling` | `figures/7_scaling.png`, summary "Mesh-size scaling" | WVC 1.00 from 8×8 up; 16×16 p99 RR 750, WVC 102 cycles |
+| Sec. VI-D: sensitivity to C | `period` | `figures/6_wvc_period.png`, summary "WVC period sweep" | C = 1–2: ≈ 0.81; C ≥ 4: ≥ 0.996 |
+| Sec. VII-A: RTL matches the model | — | `hw/run_tests.py` | 18/18 builds pass |
+
+The suites also produce results that the report does not show: per-tenant
+throughput vs load (`2_per_tenant_throughput.png`), a noisy-neighbour test
+(`aggressor` suite, `5_aggressor.png`), the contiguous reference allocation
+(`sweep` rows labelled `contiguous`), and Jain's index (in every CSV).
 
 ## Running your own experiments
 
@@ -127,8 +134,9 @@ synthesis wrappers. `hw/synth/` has one self-contained, unparameterized file
 per synthesis target, with registered I/O, clock `SCLK` and synchronous
 reset `RST`.
 
-The report's area and timing numbers come from Cadence Genus with a
-commercial 65 nm library. The library and the flow scripts are under NDA and
+The report's gate counts, layout sizes, and f_max (Table II) come from
+Cadence Genus and place-and-route in the TSMC 65 nm PDK; screenshots are in
+`figures/report/pnr_*.png`. The PDK and the flow scripts are under NDA and
 are not included. Any standard-cell flow can synthesize `hw/synth/*.sv`, and
 Yosys can for a technology-independent check:
 

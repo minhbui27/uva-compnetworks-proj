@@ -1,0 +1,887 @@
+% Final report: outline. Build: make   (or pdflatex/bibtex/pdflatex/pdflatex)
+% Each section has an "owner" box (suggested), outline bullets with the
+% content and numbers to use, and the figures already placed. Replace the
+% bullets with prose; delete \owner lines when done. \draftfalse hides them.
+\documentclass[conference]{IEEEtran}
+\IEEEoverridecommandlockouts
+
+\usepackage{cite}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage[table]{xcolor}
+\usepackage{url}
+\usepackage[hidelinks]{hyperref}
+
+\graphicspath{{../figures/}{../figures/report/}{../figures/slides/}}
+
+% ---------- outline helpers ----------
+\newif\ifdraft \drafttrue
+\newcommand{\owner}[1]{\ifdraft\par\noindent\colorbox{yellow!35}{\parbox{\dimexpr\linewidth-2\fboxsep}{\footnotesize\textbf{Owner:} #1}}\par\smallskip\fi}
+\newcommand{\TODO}[1]{\ifdraft{\color{red}\textbf{[TODO:} #1\textbf{]}}\fi}
+\newenvironment{outline}{\ifdraft\small\begin{itemize}\setlength\itemsep{1pt}\else\setbox0\vbox\bgroup\fi}{\ifdraft\end{itemize}\else\egroup\fi}
+\newcommand{\placeholder}[2]{\fbox{\parbox[c][#1][c]{0.95\linewidth}{\centering\footnotesize\textit{#2}}}}
+\newcommand{\VC}{\mathit{VC}}
+
+\begin{document}
+
+\title{Arbitration Policies for Multi-Tenant Fairness\\in On-Chip Interconnection Networks}
+
+\author{\IEEEauthorblockN{Minh Bui}
+\IEEEauthorblockA{University of Virginia}
+\and
+\IEEEauthorblockN{Gordina Hodibert}
+\IEEEauthorblockA{University of Virginia}}
+
+\maketitle
+
+% =====================================================================
+\begin{abstract}
+Infrastructure-as-a-Service (IaaS) providers such as Amazon EC2 and
+Microsoft Azure sell compute in fixed units of cores and single-thread
+performance, so users must over- or under-provision relative to their
+needs. Architectures such as the Sharing Architecture allow a finer-grained
+division by composing virtual cores from smaller slices connected by an
+on-chip network. Over time, however, allocation and release scatter each
+tenant's slices across the mesh, and one tenant's packets are routed
+through other tenants' routers. The most common arbitration policy,
+round-robin, is fair per input port rather than per tenant, so a tenant's
+bandwidth depends on where its slices are placed. In this project, we
+propose and evaluate a weighted virtual clock (WVC) arbitration scheme, in which the
+network interface stamps each packet according to its tenant's rented
+slices and routers grant the smallest stamp, without per-tenant state in the
+routers and without dropping packets. Using a custom cycle-level simulator
+on meshes from 4$\times$4 to 16$\times$16, we find that WVC gives every
+tenant throughput in proportion to its rented slices, where round-robin and
+oldest-first do not, and lowers the worst tenant's 99th-percentile latency
+by up to 7$\times$ compared to round-robin with no loss in throughput. We
+also implement, synthesize, and place and route WVC in a 65\,nm process:
+its arbiter needs about 10$\times$ the logic of a round-robin arbiter, which
+is only a few hundred gates.
+\end{abstract}
+
+% =====================================================================
+\section*{AI Disclosure}
+Over the duration of this project, Claude (Fable 5.2) was used to help create artifacts
+including the implementation of parts of our project, plotting scripts,
+SystemVerilog RTL and its cocotb testbenches (floorplanning was done manually 
+in compliance with TSMC PDK agreements), and several diagrams. It also
+aided in checking grammar and clarity of writing, as well as initial literature
+review. We, the authors, have reviewed and verified all code and results, wrote
+the final text, and take ownership for any insights derived from our
+experiments.
+
+% =====================================================================
+\section{Introduction}
+Cloud services such as EC2 sell compute in fixed units: a user rents vCPUs,
+each delivering roughly a fixed single-thread performance $G$. A user whose
+workload needs performance $x$, where $x < G$ or $G < x < 2G$, must
+over-provision, and adding vCPUs does not help a single thread or an
+ILP-limited program. Architectures such as the Sharing
+Architecture~\cite{zhou2014sharing} address this by splitting a core into
+slices of performance $g = G/N$ and composing a user's virtual core from any
+number $k$ of slices; a register-transfer-level implementation connects the
+slices with a packet-switched scalar operand network~\cite{bui2026riscv}.
+
+When many tenants share a grid of slices, jobs arrive and depart with
+different slice counts, so free slices fragment and a job's slices end up
+scattered across the mesh (Fig.~\ref{fig:alloc}). Different tenants' traffic
+then shares routers and links, and every contended output port must decide
+whose packet goes first. This is a fair packet scheduling problem, but under
+constraints unlike those of the Internet. On-chip networks have no
+end-to-end retransmission, so they are built never to drop packets; a full
+buffer stalls the sender instead. Fairness must therefore come from the order
+in which packets are scheduled, not from which ones are dropped. Routers are too small to
+keep per-flow state. And a single delayed operand stalls an entire composed
+core. Conventional on-chip arbiters such as round-robin are fair at each
+router but not across the network: a source's share of a link shrinks with
+every merge point on its path (the parking-lot
+problem~\cite{abts2007age,lee2008gsf}). As a result, tenants who rent the
+same number of slices receive very different performance depending on where
+their slices happen to be placed.
+
+\begin{figure}[!t]
+  \centering
+  \includegraphics[width=\linewidth]{allocation.png}
+  \caption{Fragmented vs.\ contiguous allocation of two tenants on a 4$\times$4 mesh. With fragmentation, tenant A's XY route from A0 to A3 crosses tenant B's routers; with contiguous allocation it stays inside A's block.}
+  \label{fig:alloc}
+\end{figure}
+
+
+In this work, we investigate whether the router arbitration policy on a
+shared mesh with arbitrary allocation can provide \emph{fairness}, that is,
+each tenant receiving network throughput proportional to the number of slices
+it rented, without per-flow state in the routers and without dropping
+packets. We propose weighted virtual-clock (WVC) arbitration, which adapts virtual
+clock~\cite{zhang1990virtualclock} and core-stateless fair
+queueing~\cite{stoica1998csfq} to an on-chip network that never drops packets: each slice's
+network interface stamps packets with a deadline derived from its tenant's
+rented weight, and stateless routers forward the earliest deadline.
+
+This project makes the following contributions:
+\begin{enumerate}
+  \item \textbf{A software evaluation framework}: a cycle-level simulator of
+  a mesh with scattered tenants and independent routers, with pluggable
+  arbitration policies (round-robin, oldest-first, and WVC)
+  (Sec.~\ref{sec:sim}).
+  \item \textbf{An evaluation of WVC} against round-robin and oldest-first
+  using the cycle-level simulator (Sec.~\ref{sec:eval}).
+  \item \textbf{A simple hardware implementation} to study the cost of
+  adding WVC to on-chip routers: synthesizable SystemVerilog for the
+  arbiters and the network-interface stamper, verified against the
+  simulator, then synthesized, placed, and routed in the TSMC 65\,nm PDK
+  (Sec.~\ref{sec:hw}).
+  \item \textbf{An open-source artifact} with all code, scripts, and data
+  needed to reproduce our results~\cite{artifact}.
+\end{enumerate}
+
+% =====================================================================
+\section{Background and Motivation}
+
+\subsection{Sub-core configurable clouds}
+In the Sharing Architecture~\cite{zhou2014sharing}, each slice is a small
+pipeline with its own router and network interface, and delivers a modest
+single-thread performance $g$. Unlike a multicore, the slices do not run
+separate threads. The slices of a virtual core share one instruction window
+and execute a single instruction stream together. When an instruction
+depends on a result produced on another slice, the operand must cross the
+network. A single thread has many such dependencies in flight, so the mesh
+carries frequent, small, latency-critical messages. Operands must move
+between slices within a few cycles, or $k$ slices deliver far less than
+$k \cdot g$. Fig.~\ref{fig:slice} shows one slice and its interfaces to
+other slices in our prior RISC-V implementation of the Sharing
+Architecture~\cite{bui2026riscv}. In that implementation, waiting for
+operands from other slices was a critical bottleneck: on 19 Embench
+workloads, it grew from 0 to 12.45 cycles per retired instruction as the
+virtual core scaled from one to eight slices, and replacing an idealized
+all-to-all network with a staged butterfly network reduced IPC by 13.6\% at
+four slices.
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\linewidth]{slice_overview.png}
+  \caption{Pipeline of one slice and its inter-slice interfaces, including the scalar operand network (adapted from~\cite{bui2026riscv}).}
+  \label{fig:slice}
+\end{figure}
+
+After a long period of tenants allocating and releasing slices of
+different sizes, the free slices are expected to be scattered, and a new virtual core can no
+longer be placed contiguously without moving other tenants. Its packets are
+then routed through other tenants' routers. On a randomly allocated
+8$\times$8 mesh with four tenants of 4, 12, 16, and 32 slices, we found that
+about 60\% of the routers a tenant's packets enter belong to other tenants,
+compared to none with contiguous allocation.
+
+\subsection{Router arbitration and the parking-lot problem}
+\label{sec:arb}
+A mesh router has five input and five output ports: one to each neighbor
+(north, east, south, west) and a local port to its own slice. Each input
+port has a small FIFO buffer, and each output port has an arbiter that picks
+one waiting packet per cycle when several inputs want the same output.
+Fig.~\ref{fig:parking} shows such a contended port: tenants A and B have
+their slices scattered, and their XY routes merge at one router and share
+every link after it.
+
+The most common arbiter is round-robin (RR), which rotates priority among
+the \emph{input ports}. RR is fair to ports, not to tenants. If tenant B's
+packets arrive at a router on two input ports and tenant A's on one, B
+receives 2/3 of the output link and A only 1/3, even though both rent the
+same number of slices. Over several routers this compounds into the
+parking-lot problem: flows that join a path at successive routers receive
+exponentially smaller shares of the final link~\cite{abts2007age}. With
+three senders merging one after another, RR gives them 0.25, 0.25, and 0.50
+of the link.  On an eight-node line, the share of the farthest and nearest
+sources differs by a factor of 32~\cite{abts2007age}. Age-based
+(oldest-first) arbitration grants the packet that has waited longest and
+aims to remove this dependence on path length~\cite{abts2007age}, but it is fair
+per packet, not per tenant: a tenant that sends from more slices, or whose
+slices sit on more congested paths, still receives a different share.
+
+The result of age-based arbitration also depends on when a packet's age
+starts. As a design choice, we measure age from the cycle the packet is
+injected into the network, the time the network itself observes. Time spent
+waiting in the source's injection queue is then not counted, so packets that
+have already traveled several hops look older at a merge point and win. In
+our three-sender parking-lot test this gives shares of 0.53, 0.26, and 0.21.
+Measuring age from the cycle the packet was generated instead counts that
+queueing time and gives equal shares of 1/3, consistent with prior
+work~\cite{abts2007age,lee2008gsf}.
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\linewidth]{router_contention.png}
+  \caption{Router contention between fragmented tenants: A and B (4 slices each) send rank 0 $\rightarrow$ rank 3 over XY routes that merge at one router's south output port and then share every link down to A3.}
+  \label{fig:parking}
+\end{figure}
+
+\subsection{Fair queueing and virtual clock}
+Sharing a link fairly among competing flows is a classic problem in packet
+networks. Fair queueing~\cite{demers1989fq} and generalized processor
+sharing~\cite{parekh1993gps} serve packets so that each flow receives a
+share of the link proportional to its weight, regardless of how many other
+flows compete or where they come from. Virtual
+Clock~\cite{zhang1990virtualclock} achieves this with a simple rule: each
+flow keeps a virtual clock, every packet of the flow is stamped with
+$\VC \leftarrow \max(\text{now}, \VC) + 1/\text{rate}$, and the switch
+serves the packet with the smallest stamp. A flow that sends faster than its
+rate pushes its clock ahead of real time and loses priority, while the
+$\max$ prevents an idle flow from saving up credit.
+
+In the original scheme, every switch keeps a clock for every flow, which is
+too much state for a small on-chip router. Core-stateless fair
+queueing~\cite{stoica1998csfq} removes per-flow state from the core: edge
+routers label packets, and core routers act only on the labels. Our design
+follows the same split, with the network interface as the edge and the mesh
+routers as the core. CSFQ, however, enforces fairness by dropping packets,
+which an on-chip network built never to drop cannot do; we instead use the
+labels only to order packets. On-chip, GSF~\cite{lee2008gsf} and
+PVC~\cite{grot2009pvc} also apply virtual-clock ideas to networks-on-chip;
+we compare with them in Sec.~\ref{sec:related}.
+
+% =====================================================================
+\section{Weighted Virtual Clock Arbitration}
+\label{sec:wvc}
+We want each tenant's delivered performance to scale with the number of
+slices it rented. Each tenant $j$ is assigned a weight $w_j$ equal to its
+slice count $k_j$. Its network interface keeps a virtual clock and stamps
+every injected packet with a deadline (Eq.~\ref{eq:wvc}), and each router
+grants a contended output port to the packet with the earliest deadline.
+Because the stamp is carried in the packet, routers keep no per-tenant
+state, and a tenant's priority does not degrade with the number of merge
+points on its path, unlike round-robin.
+
+\textit{Goal.} When all tenants want more bandwidth than the network can
+deliver, tenant $j$ should receive accepted throughput proportional to
+$k_j$, i.e., the same throughput per slice for every tenant. When some
+tenants demand less than their share, they should receive their full demand
+and the rest should be split among the others in proportion to their
+weights (weighted max-min fairness).
+
+\textit{Stamping at the network interface.} When a packet of tenant $j$
+enters the network, its network interface updates the tenant's virtual
+clock and writes the result into the packet:
+\begin{equation}
+  \VC_j \leftarrow \max(\text{now}, \VC_j) + \frac{C}{w_j}, \quad \text{stamp} = \VC_j, \quad w_j = k_j
+  \label{eq:wvc}
+\end{equation}
+Each packet advances the clock by $C/w_j$, so a tenant with twice the
+weight advances its clock half as fast per packet and can send twice as
+many packets before falling behind the others. The constant $C$ is the
+nominal time between packets of a weight-1 tenant. The $\max$ with the
+current cycle means that a tenant that was idle restarts from the present
+and cannot save up credit to burst later.
+
+\textit{Arbitration at the router.} Each output port grants the requesting
+packet with the smallest stamp, breaking ties in favor of the older packet
+and then the lower packet id. The router needs no table of tenants or
+weights: the only per-tenant information is in the stamps, so the rule is
+the same at every router, regardless of how many tenants share the mesh.
+Fig.~\ref{fig:wvc-router} shows the arbiter, which replaces the round-robin
+pointer with a comparison of stamps. In the scenario of Fig.~\ref{fig:wvc-router},
+tenants A and B rent four slices each, but B's packets reach the output on
+two input ports and A's on one. Round-robin gives A 1/3 of the link and B
+2/3; with WVC our simulator measures 0.50 for each.
+
+\textit{Example.} Table~\ref{tab:wvc-example} steps through one output port
+shared by tenant A with two slices (each packet advances A's clock by 4) and
+tenant B with four slices (advance 2). Both always have a packet waiting.
+Because B's clock advances half as fast, B's packets carry smaller stamps
+twice as often, and B wins four of the six grants: twice A's share, in
+proportion to the slices rented.
+
+\textit{Choosing $C$.} A saturated tenant's clock must run ahead of real
+time; otherwise the $\max$ returns the current cycle for every packet, the
+stamps become injection times, and WVC degenerates to oldest-first. A slice
+that sends $\lambda$ packets per cycle advances its tenant's clock by
+$\lambda C$ per cycle, so $C$ must exceed $1/\lambda$. In our 8$\times$8
+experiments the saturated throughput is about 0.36 packets per slice per
+cycle, so $C$ must be greater than about 3; we use $C = 8$ and test the
+sensitivity in Sec.~\ref{sec:sens}.
+
+\textit{Clock scope.} Eq.~\ref{eq:wvc} defines one clock per tenant. If a
+tenant's slices are scattered, that clock would have to be shared by all of
+its network interfaces, which is an idealization. A practical alternative
+keeps one clock per slice, advancing by $C k_j / w_j$ per packet; with
+$w_j = k_j$ every slice then gets the same rate, which matches the tenant
+clock whenever all of a tenant's slices are busy. We evaluate both; the
+hardware in Sec.~\ref{sec:hw} implements the per-slice clock.
+
+\textit{Integer stamps.} To avoid fractions, stamps are integers in units of
+$1/S$ of a cycle, where $S = \operatorname{lcm}_j(w_j)$: the current cycle
+is scaled by $S$ and each packet adds $C S / w_j$. Stamps grow without bound
+in this model; we discuss bounding them in hardware in Sec.~\ref{sec:hw}.
+
+\begin{table}[t]
+  \centering
+  \caption{WVC example on one output port: A (2 slices, $C/w_A=4$) and B (4 slices, $C/w_B=2$), both always requesting.}
+  \label{tab:wvc-example}
+  \begin{tabular}{cccl}
+    \toprule
+    Cycle & A's stamp & B's stamp & Winner \\
+    \midrule
+    1 & 4 & 2 & B \\
+    2 & 4 & 4 & A (tie $\rightarrow$ older) \\
+    3 & 8 & 4 & B \\
+    4 & 8 & 6 & B \\
+    5 & 8 & 8 & A (tie $\rightarrow$ older) \\
+    6 & 12 & 8 & B \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\linewidth]{wvc_router.png}
+  \caption{WVC at a router output port: the arbiter grants the smallest stamp, so A and B alternate on the output.}
+  \label{fig:wvc-router}
+\end{figure}
+
+% =====================================================================
+\section{Simulator}
+\label{sec:sim}
+
+To compare arbitration policies under identical conditions, we built a
+cycle-level simulator of a multi-tenant mesh. It models what decides who
+wins a contended link (input buffering, routing, per-port arbitration, and
+backpressure) and replaces each slice's pipeline with a traffic generator.
+The simulator is written in standard-library Python with no external
+dependencies, and every experiment in Sec.~\ref{sec:method} runs on the
+same code with only the arbiter class changed~\cite{artifact}.
+
+\subsection{Architecture}
+\label{sec:sim-arch}
+
+
+\textit{Mesh and tiles.} The network is a $K \times K$ mesh of tiles
+(Fig.~\ref{fig:sim-arch}). Each tile holds one slice and contains a
+traffic generator, which stands in for the slice's compute, a network
+interface (NI), and a router. A rank map assigns each tenant's slices to
+tiles, so the same tenants can be placed contiguously or scattered without
+changing their traffic. All tiles advance on one shared clock, and each
+link carries at most one packet per cycle in each direction. Packets are
+single-flit, so one grant moves one whole message.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{fig_simulator}
+\caption{Simulated system. Left: a $4\times4$ mesh with four tenants
+(A to D) scattered over the tiles. Right: the components of one tile. The
+router's N, E, S, and W ports connect to the neighboring routers, and the
+L port connects to the tile's network interface.}
+\label{fig:sim-arch}
+\end{figure}
+
+\textit{Router.} Each router has five input ports (north, east, south,
+west, and local), each with a FIFO of depth 4. Routing is dimension-ordered
+XY: a packet moves along $x$ until it reaches the destination column, then
+along $y$, then exits the local port. XY routing is deterministic and
+deadlock-free on a mesh, so differences between runs come from arbitration,
+not from path choice. Each output port picks at most one winner per cycle,
+and only the head packet of each input FIFO may request, so the model
+includes head-of-line blocking. A request is eligible only if the receiver
+behind the output (a neighbor's input FIFO or the local NI) has a free slot
+at the start of the cycle. This acts as credit-based flow control with a
+one-cycle credit return: a packet waits until there is room, and no packet
+is ever dropped inside the network.
+
+\textit{Two-phase cycle.} Each cycle has three steps. First, every NI may
+hand one packet to its compute stub, the generator emits new messages, and
+the NI injects at most one packet. Second, every router plans its grants
+from the same start-of-cycle state, without changing any FIFO. Third, all
+granted packets move one hop together and the clock advances. Because
+routers plan from a frozen state, a packet crosses at most one link per
+cycle, two routers can never claim the last slot of the same FIFO, and
+results do not depend on the order in which routers are visited. A packet
+that travels $H$ hops without contention reaches its destination NI
+$H + 1$ cycles after injection; the extra cycle is local delivery.
+
+\textit{Pluggable arbiters.} An arbitration policy is a class with two
+methods. \texttt{choose(output, requests)} receives the head packets that
+want an output and returns the winning input port, and
+\texttt{granted(output, port)} lets a policy update its state only when a
+grant actually happens. Round-robin, oldest-first, and WVC
+(Sec.~\ref{sec:wvc}) are three subclasses of this interface, so all three
+run on identical routers, buffers, and traffic. Round-robin advances its
+pointer only on a real grant, so a request blocked by a full downstream
+buffer does not lose its turn. Oldest-first compares injection cycles, the
+age definition discussed in Sec.~\ref{sec:arb}.
+
+\subsection{Workload and Network Interface}
+\label{sec:sim-ni}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{fig_journey}
+\caption{Path of one message: tenant A's slice 0 sends to its slice 2. The
+source NI translates ranks to coordinates and queues the packet; the
+destination NI buffers it until the compute stub consumes it. If the
+inbound FIFO is full, the last router holds the packet.}
+\label{fig:journey}
+\end{figure}
+
+\textit{Traffic generation.} Generators address messages by tenant rank,
+not by coordinate (for example, tenant A, slice 0 to slice 2), which
+mirrors how slices of a virtual core exchange operands~\cite{zhou2014sharing}.
+A fixed-schedule generator replays a list of (cycle, tenant, source rank,
+destination rank) events and is used where exact timing must be known. A
+Bernoulli generator creates a message with probability $r$ each cycle, the
+offered rate used in Sec.~\ref{sec:method}, with the destination drawn
+uniformly from the tenant's other slices. We also provide a ring pattern
+over the tenant's ranks.
+Each slice's random stream is seeded by (seed, tenant, rank), so one seed
+fixes a whole run, and changing the traffic seed does not change the
+placement. A separate seeded routine scatters tenants' slices over random
+tiles to produce the fragmented allocations.
+
+\textit{Network interface.} On the send side, the NI holds the rank table
+that maps (tenant, rank) to $(x, y)$ and an injection queue
+(Fig.~\ref{fig:journey}). At most one packet per cycle leaves the queue,
+and only if the router's local FIFO has room. The queue is unbounded on
+purpose: offered load is never discarded at the source, so backpressure
+from the network appears as queueing delay that we can measure. The NI is
+also where WVC writes its stamp (Sec.~\ref{sec:wvc}). On the receive side,
+delivered packets enter an inbound FIFO of depth 4, and the compute stub
+removes one packet every \texttt{consume\_interval} cycles. When the
+inbound FIFO is full, the router holds the packet, so a slow consumer pushes
+backpressure into the mesh instead of losing data.
+
+\textit{Instrumentation.} Each packet records its generation cycle
+$t_\mathrm{gen}$ and injection cycle $t_\mathrm{inj}$. Network latency is
+$t_\mathrm{arr} - t_\mathrm{inj}$, and the time spent in the injection
+queue is $t_\mathrm{inj} - t_\mathrm{gen}$. The simulator also logs every
+grant (cycle, router, input and output port, packet, tenant) to a CSV
+trace, which attributes every cycle of every link to a tenant. The
+throughput and fairness metrics in Sec.~\ref{sec:method} are computed from
+these records over the measurement window.
+
+\subsection{Validation}
+\label{sec:sim-val}
+
+Fairness results are only meaningful if the simulator moves packets
+correctly. The suite has 33 automated tests written with Python's
+\texttt{unittest}, and all pass. Thirteen check the core network model:
+
+\textit{Path and timing.} A packet from (0,0) to (3,3) on a $4\times4$ mesh
+is injected at cycle 0, is in the next router's west FIFO after one cycle,
+and arrives at cycle 7 (six hops plus delivery), matching the zero-load
+latency of $H+1$. If a packet could cross two links in one cycle, or if
+planning read partly updated state, it would arrive early. A slice that
+sends to itself is delivered after one cycle.
+
+\textit{Arbitration order.} With packets placed directly in a router's
+FIFOs, round-robin grants N, W, then L, and oldest-first grants by
+injection age. A request blocked by a full downstream FIFO stays queued
+and does not move the round-robin pointer. On the three-sender parking lot,
+round-robin reproduces the analytical shares of 0.25, 0.25, and 0.50
+(Sec.~\ref{sec:parking}).
+
+\textit{No loss under pressure.} With router FIFOs of depth 1, two senders
+deliver all 40 packets, no FIFO ever holds more than one packet, and every
+packet ID arrives exactly once. With an NI of depth 1 drained only every
+fourth cycle, packets back up into the router and all six still arrive, at
+the cycles predicted by hand.
+
+\textit{No deadlock.} On an $8\times8$ mesh with four scattered tenants,
+Bernoulli traffic at $r = 0.3$ for 200 cycles (over 1,000 messages) is
+followed by a drain. Every message is delivered once and every FIFO ends
+empty, so the buffering and two-phase commit do not create a cycle of
+waiting.
+
+\textit{Determinism.} Two runs with the same seed produce identical grant
+traces and metrics, and different seeds produce different traces. The
+metrics and the CSV trace match hand-computed values for a one-packet run.
+
+The other 20 tests were added with WVC. They cover end-to-end acceptance
+runs, the WVC stamper and arbiter, the traffic patterns, the metrics, the
+grant trace, and independence from router visit order. The RTL blocks in
+Sec.~\ref{sec:hw} are checked grant by grant against these same Python
+classes, so the simulator also serves as the hardware's reference model.
+
+% =====================================================================
+\section{Methodology}
+\label{sec:method}
+
+\textit{Setup.} The default configuration of the simulator assumes an
+8$\times$8 mesh with input FIFOs of depth 4, XY routing, and single-flit
+packets, shared by four tenants A, B, C, and D that rent 4, 12, 16, and 32
+slices and fill all 64 tiles. Each experiment below changes only the
+parameters it names. We place them
+with five random allocations (different placement seeds). Each slice generates packets as a Bernoulli process with
+a given offered rate (packets per slice per cycle), with destinations
+chosen uniformly among the other slices of the same tenant; tenants never
+send to each other. Each run has a 1{,}000-cycle warm-up followed by a
+10{,}000-cycle measurement window, and we report the mean over the five
+allocations.
+
+\textit{Policies.} We compare round-robin (RR), oldest-first with age
+measured from injection (Sec.~\ref{sec:arb}), and WVC, which by default
+uses $C = 8$ and a per-tenant clock.
+
+\textit{Experiments.}
+\begin{enumerate}
+  \item \emph{Parking lot}: a 4$\times$4 mesh where three tenants with one
+  sender each join the same row at successive routers and all send at the
+  full rate. A variant gives one tenant twice the weight of the others to
+  check weighted shares.
+  \item \emph{Load sweep}: the 8$\times$8 setup with the offered rate swept
+  from 0.05 to 1.0.
+  \item \emph{Mesh size}: meshes from 4$\times$4 to 16$\times$16 with the
+  same 1:3:4:8 tenant mix, all tenants saturated.
+  \item \emph{Sensitivity to $C$}: WVC with $C$ from 1 to 64, with both
+  per-tenant and per-slice clocks, at an offered rate of 0.6.
+\end{enumerate}
+
+
+\textit{Metrics.} For each tenant $j$ we measure the accepted throughput per
+slice, $\theta_j = (\text{packets delivered to } j \text{ per cycle}) / k_j$.
+Since the goal is equal throughput per slice, our main fairness metric is
+the ratio of the worst to the best tenant,
+\begin{equation}
+  F = \frac{\min_j \theta_j}{\max_j \theta_j},
+  \label{eq:fair}
+\end{equation}
+which is 1 when all tenants receive the same throughput per slice. We use
+$F$ rather than Jain's fairness index~\cite{jain1984fairness} because
+fragmentation typically hurts one or two tenants, and Jain's index, which
+averages over all tenants, changes little when a single tenant falls
+behind; $F$ reports the worst-off tenant directly. For latency we report the
+network latency of each packet, from injection to arrival, and summarize it
+by the 99th percentile of the worst tenant.
+
+Compared to our proposal, three implementation choices differ:
+\begin{enumerate}
+  \item We measure throughput per slice instead of each tenant's slowdown on
+  a dataflow workload, since our traffic is open-loop; throughput per slice
+  is the network-level quantity that slowdown depends on.
+  \item Instead of a full mesh node in RTL, we implemented the blocks that
+  differ between the policies (the arbiters and the stamper) and verified
+  each against the simulator.
+  \item We synthesized with the TSMC 65\,nm PDK instead of the open SKY130
+  library.
+\end{enumerate}
+
+% =====================================================================
+\section{Evaluation}
+\label{sec:eval}
+\subsection{Parking lot}
+\label{sec:parking}
+We first check each policy on the smallest case that exposes the problem.
+On a 4$\times$4 mesh, the senders of tenants A, B, and C sit at successive
+routers along the top row and all send to the same column at the full rate,
+so their flows merge one after another onto a single link
+(Fig.~\ref{fig:parking-mesh}). When each tenant
+rents two slices, the fair share is 1/3 of the link each. Round-robin gives
+0.25, 0.25, and 0.50 on the shared link: at each merge it splits the
+output evenly between the upstream traffic and the local sender. At B0's
+router, A and B each get half; at C0's router, C gets half and the merged
+A+B stream the other half, leaving A and B a quarter each. Oldest-first
+gives 0.53, 0.26, and 0.21, favoring the tenant whose packets travel farthest
+before the merge (Sec.~\ref{sec:arb}). WVC gives exactly 1/3 to each tenant,
+with either clock scope.
+
+Fig.~\ref{fig:parking-res} repeats the test with B renting four slices
+instead of two, so its fair share doubles to 0.50 while A and C should
+receive 0.25. Round-robin and oldest-first ignore how many slices a tenant
+rents and return the same shares as before. WVC with a per-tenant clock
+matches the weighted shares exactly. WVC with a per-slice clock gives 1/3
+to each tenant: B's two extra slices do not send, and a per-slice clock
+only weights the slices that are actually sending. This is the cost of the
+per-slice clock that hardware can implement (Sec.~\ref{sec:wvc}); when all
+of a tenant's slices are busy, as in the following experiments, the two
+scopes give nearly the same shares (Sec.~\ref{sec:sens}).
+
+\begin{figure}[!tb]
+  \centering
+  \includegraphics[width=0.85\linewidth]{parking_mesh.png}
+  \caption{Parking-lot layout on a 4$\times$4 mesh. The flows A0$\rightarrow$A1, B0$\rightarrow$B3, and C0$\rightarrow$C1 join the top row at successive routers and all cross the highlighted link, which round-robin splits as A 0.25, B 0.25, and C 0.50.}
+  \label{fig:parking-mesh}
+\end{figure}
+
+\begin{figure}[!tb]
+  \centering
+  \includegraphics[width=\linewidth]{1_parking_lot.png}
+  \caption{Weighted parking lot on a 4$\times$4 mesh: the flows of tenants A, B, and C merge onto one link, all saturated. B rents 4 slices and A and C rent 2, so the fair shares (dotted) are 0.25, 0.50, and 0.25.}
+  \label{fig:parking-res}
+\end{figure}
+
+\begin{figure}[!tb]
+  \centering
+  \includegraphics[width=\linewidth]{3_fairness_vs_load.png}
+  \caption{Fairness (min/max per-slice throughput) vs.\ offered load, 8$\times$8.}
+  \label{fig:fair-load}
+\end{figure}
+
+\begin{figure*}[t]
+  \centering
+  \includegraphics[width=0.9\textwidth]{4_throughput_latency.png}
+  \caption{Throughput and latency vs.\ offered load, 8$\times$8.}
+  \label{fig:tput-lat}
+\end{figure*}
+
+\begin{figure*}[t]
+  \centering
+  \includegraphics[width=0.9\textwidth]{7_scaling.png}
+  \caption{Fairness, throughput per slice, and worst tenant's p99 latency vs.\ mesh size (saturated, mean of 5 allocations; bands = min/max).}
+  \label{fig:scaling}
+\end{figure*}
+
+\subsection{Fairness and throughput vs.\ load (8$\times$8)}
+Fig.~\ref{fig:fair-load} shows fairness on the 8$\times$8 mesh as the
+offered rate grows. Below about 0.35 packets per slice per cycle, the
+network delivers everything that is offered, so every policy is fair. Above
+that point the mesh saturates, and the arbitration policy decides who gets
+the bandwidth. Round-robin and oldest-first both fall to $F = 0.81$, and for
+some allocations the worst tenant receives about three quarters of the best
+tenant's throughput per slice. WVC stays at $F = 1.00$ at every load.
+
+Fig.~\ref{fig:tput-lat} shows that fairness does not cost throughput. At
+saturation, WVC accepts 0.359 packets per slice per cycle, 4.7\% more than
+round-robin (0.343) and the same as oldest-first (0.358). WVC also cuts the
+worst tenant's 99th-percentile latency from 121 cycles with round-robin to
+54, close to oldest-first (53). Since each stamp is at least the current
+cycle, a packet that has waited long carries a small stamp, so WVC orders
+packets much like oldest-first and adds fairness on top.
+
+We do not compare against a contiguous allocation here. With contiguous
+blocks, tenants share no links, so the arbitration policy cannot change how
+bandwidth is split between them, and $F$ only reflects the size and shape of
+each tenant's block.
+
+\subsection{Scaling with mesh size}
+Fig.~\ref{fig:scaling} keeps the same 1:3:4:8 tenant mix and grows the mesh
+from 4$\times$4 to 16$\times$16, with all tenants saturated. The fairness of
+round-robin and oldest-first varies from one mesh size to the next, with no
+size at which either becomes fair. Oldest-first tends to improve on larger
+meshes, but we do not expect it to approach WVC: the trend more likely
+reflects how the packets of these particular allocations are routed than a
+property of the policy. WVC is completely fair at saturation on every mesh
+from 8$\times$8 up. On larger meshes, WVC also keeps its advantage in
+throughput and tail latency over round-robin, and the latency gap widens as
+the mesh grows.
+
+The two smallest meshes fall below 1 for every policy because of the
+tenant mix, not the arbitration. On the 4$\times$4 mesh, tenant A has a
+single slice, which only sends to itself and never uses the network. On the
+6$\times$6 mesh, tenant A has only two slices and receives slightly more
+than the others, since WVC does not hold back a tenant whose packets do not
+compete with anyone.
+
+
+\subsection{Sensitivity to $C$}
+\label{sec:sens}
+We vary the period $C$ from 1 to 64 on the 8$\times$8 mesh at an offered
+rate of 0.6. With $C = 1$ or 2, WVC is no fairer than oldest-first
+($F \approx 0.81$). With $C \geq 4$, $F$ is at least 0.996 with either clock
+scope. A tenant's clock advances by $C/k_j$ per packet, and the tenant sends
+about $\theta k_j$ packets per cycle, so its clock advances by $C\theta$ per
+cycle. If $C\theta < 1$, the clock falls behind real time, the
+$\max(\text{now}, \cdot)$ term in Eq.~\eqref{eq:wvc} takes over, and every
+stamp becomes the injection time, which is oldest-first. WVC therefore
+needs $C > 1/\theta \approx 1/0.36$ at saturation, which motivates our
+default of $C = 8$. The per-slice clock reaches nearly the same fairness
+(0.996 vs.\ 0.999) at 1.4\% lower throughput (0.354 vs.\ 0.359).
+
+\subsection{Comparison with prior results}
+To compare with published results, we report each tenant's throughput as
+a percentage of the mean, as in Table~3 of PVC~\cite{grot2009pvc}. With
+round-robin, our tenants range from 89.6\% to 111.0\% of the mean; PVC
+reports 2.1\% to 127.2\% for a hotspot workload without QoS. With WVC, our
+tenants range from 99.9\% to 100.0\%, comparable to GSF's 99.8\% to
+100.2\%~\cite{lee2008gsf}. Our 8$\times$8 mesh saturates at 0.36 packets per
+slice per cycle, close to GSF's 0.33. These numbers are only indicative:
+the prior work uses hotspot traffic rather than traffic within each tenant,
+and our WVC is idealized, with unbounded stamps and no frames.
+
+% =====================================================================
+\section{Hardware Implementation}
+\label{sec:hw}
+
+\subsection{RTL and verification}
+We implemented in SystemVerilog the three blocks that differ between
+round-robin and WVC. One arbiter serves one router output port, so a
+5-port router has five.
+\begin{itemize}
+  \item \texttt{rr\_arbiter}: the round-robin baseline, a mask-based
+  priority arbiter with a 3-bit pointer.
+  \item \texttt{min\_arbiter}: the WVC arbiter, a three-level tree of
+  comparators that grants the input with the smallest stamp. It has no
+  state. With the injection time as the key instead of the stamp, the same
+  block implements oldest-first.
+  \item \texttt{vc\_stamper}: one per NI, with two $W$-bit registers for the
+  current time and the virtual clock, an adder, and a comparator that
+  computes Eq.~\eqref{eq:wvc}. The increment $C \cdot S / w_j$ is set by
+  software for each tenant.
+\end{itemize}
+Stamps are $W$-bit and wrap around, so the comparators compare them modulo
+$2^W$: $a$ is earlier than $b$ if $(a - b) \bmod 2^W$ has its top bit set.
+This is correct as long as the stamps being compared differ by less than
+$2^{W-1}$.
+
+Each block is checked with cocotb against the same Python classes the
+simulator uses: grant by grant for the arbiters and stamp by stamp for the
+stamper, with directed and random tests, including wrap-around at $W = 8$.
+Two differences from the simulator remain:
+equal stamps go to the lower input index instead of the older packet, and
+the stamper keeps one clock per NI, i.e., the per-slice clock scope.
+
+\subsection{Synthesis and layout}
+We synthesized each block with Cadence Genus in the TSMC 65\,nm PDK and
+placed and routed it (Fig.~\ref{fig:pnr}). For a fair comparison, each block
+sits in a wrapper whose inputs and outputs are registered, and these
+registers are included in the gate counts. Table~\ref{tab:synth} summarizes
+the results; $f_{\max}$ is the fastest clock at which each design met
+timing.
+
+\begin{table}[!tb]
+  \centering
+  \caption{Synthesis and layout results (TSMC 65\,nm, including the I/O
+  registers of the wrapper).}
+  \label{tab:synth}
+  \begin{tabular}{lrrr}
+    \toprule
+    Block & Gates & Layout (\textmu m) & $f_{\max}$ (MHz) \\
+    \midrule
+    RR arbiter (5 inputs) & 34 & 40$\times$40 & 27 \\
+    Min-stamp arbiter ($W = 16$) & 327 & 65$\times$65 & 33 \\
+    VC stamper ($W = 32$) & 366 & 75$\times$75 & 36 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{figure*}[t]
+  \centering
+  \includegraphics[width=0.8\textwidth]{pnr_layouts.png}
+  \caption{Placed-and-routed blocks in TSMC 65\,nm: the round-robin arbiter,
+  the WVC min-stamp comparator tree, and the virtual clock stamper.}
+  \label{fig:pnr}
+\end{figure*}
+
+The cost of WVC is in three places. First, the min-stamp arbiter is about
+10$\times$ larger than the round-robin arbiter, because it replaces a
+small pointer with a tree of $W$-bit comparators; the tree grows with the
+number of input ports and with the stamp width. Second, each NI needs one
+stamper. Third, every flit carries a $W$-bit stamp, so every buffer slot
+grows by $W$ bits, and this storage grows with the buffer depth: with five
+ports of four slots each, a router stores $5 \times 4 \times W$ extra bits.
+In absolute terms the logic is small, a few hundred gates per arbiter and
+per stamper, but at $W = 16$ to 32 the extra buffer bits are likely the
+largest part of the overhead.
+
+\subsection{Bounded stamps}
+Our simulator uses unbounded stamps, but hardware cannot. The clock of a
+saturated tenant runs ahead of real time and keeps growing, so any fixed
+$W$ eventually wraps and breaks the modular comparison. In our 8$\times$8
+runs, the stamps of competing packets differed by up to 17 bits when all
+tenants were saturated and up to 24 bits when one tenant flooded the
+network; with $W = 32$, the clocks would wrap after roughly 5 to 10 million
+cycles. A real design therefore needs a periodic reset of all clocks, such
+as the frames used by GSF and PVC~\cite{lee2008gsf,grot2009pvc}. The stamper
+has a \texttt{clear} input for this, but we did not evaluate it. The
+16-bit arbiter in Table~\ref{tab:synth} likewise assumes such a reset keeps
+the stamps of competing packets within $2^{15}$ of each other.
+
+% =====================================================================
+\section{Related Work}
+\label{sec:related}
+\textit{Sub-core configurable processors.} The Sharing Architecture
+composes virtual cores from slices connected by on-chip
+networks~\cite{zhou2014sharing}, and our earlier RISC-V implementation
+showed that operand traffic between slices limits its
+performance~\cite{bui2026riscv}. Neither addresses how the network is
+shared between tenants.
+
+\textit{Quality of service in on-chip networks.} Globally-synchronized
+frames (GSF)~\cite{lee2008gsf} give each flow a quota of injections per
+frame and let routers prioritize older frames, which keeps routers
+stateless but needs a global network to end frames. Preemptive virtual
+clock (PVC)~\cite{grot2009pvc} keeps a bandwidth counter per flow in every
+router and resolves priority inversion by dropping and retransmitting
+packets. Kilo-NOC~\cite{grot2011kilonoc} reduces this cost by placing QoS
+hardware only in shared regions of the chip, which relies on keeping
+applications in convex domains. Aérgia~\cite{das2010aergia} prioritizes
+packets by how much latency their application can tolerate, which targets
+performance rather than fairness.
+
+\textit{Age-based arbitration.} Oldest-first arbitration removes the
+parking-lot unfairness of round-robin~\cite{abts2007age}, and
+probabilistic distance-based arbitration approximates it without carrying
+an age in each packet~\cite{lee2010pdba}. Both aim at equal service per
+flow or per source, not shares weighted by a tenant's size.
+
+WVC differs from these schemes in combining three properties: shares are
+weighted per tenant by the number of slices it rents, routers keep no
+per-flow or per-tenant state, and no packets are dropped.
+
+% =====================================================================
+\section{Limitations and Future Work}
+\label{sec:limits}
+
+\textit{Time base.} WVC compares stamps written by different network
+interfaces, so it assumes every NI reads the same cycle count. Our
+simulator and RTL both have one consistent clock. On a real chip, reset
+misalignment, multiple clock domains, or dynamic voltage and frequency
+scaling would make NI counters drift apart. We expect a constant offset to
+matter little under saturation, since a saturated tenant's clock already
+runs far ahead of real time. Drift is more likely to hurt bursty tenants,
+whose stamps restart from the current cycle. Injecting offset and drift
+into the simulator would measure how much fairness is lost.
+
+\textit{Network model.} Packets are single-flit, routers have no virtual
+channels, and routing is XY only. Multi-flit packets hold a link for
+several cycles and adaptive routing changes where flows merge, so either
+could change both the size of the unfairness and how much WVC recovers.
+
+\textit{Traffic.} Our workloads are open-loop Bernoulli traffic within each
+tenant, with no dependencies between requests and responses. In the Sharing
+Architecture, a delayed operand stalls the receiving slice and slows the
+traffic it sends next. Driving the arbiter with real operand traffic from
+the RISC-V implementation~\cite{bui2026riscv} would show how throughput per
+slice translates into slowdown.
+
+\textit{Hardware.} We synthesized the arbiters and the stamper but not a
+full router with stamp storage in every buffer slot, which is likely the
+dominant cost. The global reset that bounds stamp growth is provided but
+not evaluated, and we did not measure power.
+
+\textit{Scope.} We compare WVC with round-robin and oldest-first, not with
+GSF~\cite{lee2008gsf} or PVC~\cite{grot2009pvc} under the same traffic.
+We also do not study allocation and arbitration together: a better
+placement policy might reduce the contention that WVC corrects, and the
+open question is how often fragmentation remains after realistic tenant
+churn.
+
+% =====================================================================
+\section{Conclusion}
+When slices of the Sharing Architecture are allocated and released over
+time, tenants end up scattered across the mesh and share routers. Round-robin
+arbitration is fair per input port, not per tenant, so a tenant's share of
+the network then depends on where its slices happen to be placed.
+
+In this work, we compared round-robin, oldest-first, and weighted
+virtual-clock (WVC) arbitration using a custom cycle-level simulator of
+message passing in a tiled mesh, and we built a simple hardware
+implementation of the blocks that differ between them. WVC stamps packets
+at the network interface and lets routers grant the smallest stamp, without
+per-tenant state in the routers and without dropping packets. In
+simulation, it gave every tenant throughput in proportion to the slices it
+rented, without losing throughput or increasing tail latency compared to
+oldest-first. In hardware, it costs about 10$\times$ the logic of a
+round-robin arbiter, which in absolute terms is only a few hundred gates per
+arbiter, plus a stamp in every buffer slot and a periodic clock reset. We
+conclude that WVC routers are a practical way for large IaaS chips that
+share a network between tenants to provide fairness at the tenant level.
+
+% =====================================================================
+\section*{Artifact}
+The simulator, experiment scripts, raw results, RTL, and cocotb tests are
+available at~\cite{artifact}. Running \texttt{./reproduce.sh} reruns the
+simulator tests and experiments and regenerates the result plots and the
+numbers reported in Sec.~\ref{sec:eval}, and \texttt{hw/run\_tests.py} runs the RTL tests. A zip file of
+the same repository is included with this report as an alternative to the
+GitHub repository.
+
+\bibliographystyle{IEEEtran}
+\bibliography{refs}
+
+\end{document}

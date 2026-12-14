@@ -35,6 +35,10 @@ POLICY = {
     "wvc contiguous": ("WVC, contiguous",        "#e87ba4", "--"),
 }
 # Tenants are ordered by size, so they use one ordinal blue ramp (light = small).
+# Policies drawn in the load-sweep figures. The contiguous runs stay in the CSV
+# and summary.md but are not plotted: contiguous tenants share no links, so
+# arbitration cannot change how bandwidth is split between them.
+SWEEP_PLOTTED = ("rr", "oldest", "wvc")
 TENANT_COLOR = {"A": "#86b6ef", "B": "#3987e5", "C": "#1c5cab", "D": "#0d366b"}
 TENANT_SIZE = Config().tenants
 
@@ -128,43 +132,45 @@ def fig_allocations():
     save(fig, "0_allocations")
 
 
+# draw.io default palette (fill, stroke), matching the report's diagrams
+DRAWIO = {"A": ("#dae8fc", "#6c8ebf"), "B": ("#ffe6cc", "#d79b00"),
+          "C": ("#e1d5e7", "#9673a6")}
+
+
 def fig_parking(rows):
+    """Weighted parking lot: B rents 4 slices, A and C rent 2 (fair 0.25/0.50/0.25)."""
     if not rows:
         return
     order = ["rr", "oldest", "WVC (tenant clock)", "WVC (slice clock)"]
-    names = ["RR", "Oldest", "WVC\ntenant", "WVC\nslice"]
-    fair = {"equal": {"A": 1 / 3, "B": 1 / 3, "C": 1 / 3},
-            "B_weight4": {"A": 0.25, "B": 0.5, "C": 0.25}}
-    titles = {"equal": "Each tenant rents 2 slices",
-              "B_weight4": "B rents 4 slices (A, C rent 2)"}
-    fig, axes = plt.subplots(1, 2, figsize=(11, 4), sharey=True)
+    names = ["Round-robin", "Oldest-first", "WVC\n(tenant clock)", "WVC\n(slice clock)"]
+    fair = {"A": 0.25, "B": 0.5, "C": 0.25}
+    slices = {"A": 2, "B": 4, "C": 2}
+    fig, ax = plt.subplots(figsize=(6.4, 3.6))
     width = 0.26
-    for ax, scenario in zip(axes, ("equal", "B_weight4")):
-        val = {(r["label"], r["tenant"]): r["accepted"] for r in rows
-               if r["scenario"] == scenario}
-        for j, tenant in enumerate("ABC"):
-            xs = [i + (j - 1) * width for i in range(len(order))]
-            ys = [val[(lab, tenant)] for lab in order]
-            ax.bar(xs, ys, width, color=TENANT_COLOR[tenant], edgecolor=SURFACE,
-                   linewidth=1.5, label=f"Tenant {tenant}")
-            for x, y in zip(xs, ys):
-                ax.text(x, y + 0.01, f"{y:.2f}".lstrip("0"), ha="center", fontsize=7,
-                        color=INK2)
-            for i in range(len(order)):  # weighted fair share marker
-                x = i + (j - 1) * width
-                ax.plot([x - width / 2, x + width / 2], [fair[scenario][tenant]] * 2,
-                        color=INK, linewidth=1, linestyle=":")
-        ax.set_xticks(range(len(order)), names)
-        ax.set_title(titles[scenario])
-        ax.set_ylim(0, 0.62)
-        ax.grid(axis="x", visible=False)
-    axes[0].set_ylabel("Throughput (packets/cycle)")
-    h, lab = axes[0].get_legend_handles_labels()
-    h.append(Line2D([], [], color=INK, linestyle=":", linewidth=1))
-    lab.append("Weighted fair share")
-    fig.legend(h, lab, loc="lower center", ncol=4, bbox_to_anchor=(0.5, -0.1))
-    fig.suptitle("Parking lot: three flows share one link (4×4 mesh, saturated)",
-                 color=INK, fontweight="bold", y=1.04)
+    val = {(r["label"], r["tenant"]): r["accepted"] for r in rows
+           if r["scenario"] == "B_weight4"}
+    for j, tenant in enumerate("ABC"):
+        fill, stroke = DRAWIO[tenant]
+        xs = [i + (j - 1) * width for i in range(len(order))]
+        ys = [val[(lab, tenant)] for lab in order]
+        ax.bar(xs, ys, width * 0.92, color=fill, edgecolor=stroke, linewidth=1.5,
+               label=f"Tenant {tenant} ({slices[tenant]} slices)")
+        for x, y in zip(xs, ys):
+            ax.text(x, y + 0.01, f"{y:.2f}".lstrip("0"), ha="center", fontsize=8,
+                    color=INK2)
+        for x in xs:  # weighted fair share marker
+            ax.plot([x - width / 2, x + width / 2], [fair[tenant]] * 2,
+                    color=INK, linewidth=1.2, linestyle=":")
+    ax.set_xticks(range(len(order)), names)
+    ax.set_ylabel("Throughput (packets/cycle)")
+    ax.set_ylim(0, 0.62)
+    ax.grid(axis="x", visible=False)
+    h, lab = ax.get_legend_handles_labels()
+    h.append(Line2D([], [], color=INK, linestyle=":", linewidth=1.2))
+    lab.append("Fair share")
+    fig.legend(h, lab, loc="lower center", ncol=4, fontsize=8,
+               bbox_to_anchor=(0.5, -0.06))
+    fig.tight_layout(rect=(0, 0.06, 1, 1))
     save(fig, "1_parking_lot")
 
 
@@ -196,23 +202,21 @@ def fig_per_tenant(rows):
 
 
 def fig_fairness(rows):
+    """Min/max fairness vs. load. (Jain's index is still in the CSV and
+    summary.md but not plotted: it barely moves when one tenant falls behind.)"""
     grouped = runs(rows, "label", "rate")
-    fig, axes = plt.subplots(1, 2, figsize=(12, 4))
-    metrics = [("fair_min_max", "Min / max per-slice throughput",
-                "Fairness: worst tenant ÷ best tenant (1 = fair)"),
-               ("fair_jain", "Jain's index", "Jain's fairness index (1 = fair)")]
-    for ax, (key, ylabel, title) in zip(axes, metrics):
-        for label, (name, color, style) in POLICY.items():
-            rates = sorted({k[1] for k in grouped if k[0] == label})
-            groups = [[g[0][key] for k, g in grouped.items()
-                       if k[0] == label and k[1] == x] for x in rates]
-            band(ax, rates, groups, color, style, name)
-        ax.set_title(title), ax.set_ylabel(ylabel)
-        ax.set_xlabel("Offered load (packets/slice/cycle)")
-    axes[0].set_ylim(0.5, 1.02)
-    axes[1].set_ylim(0.9, 1.002)
-    h, lab = axes[0].get_legend_handles_labels()
-    fig.legend(h, lab, loc="lower center", ncol=5, bbox_to_anchor=(0.5, -0.08))
+    fig, ax = plt.subplots(figsize=(6.4, 3.8))
+    for label in SWEEP_PLOTTED:
+        name, color, style = POLICY[label]
+        rates = sorted({k[1] for k in grouped if k[0] == label})
+        groups = [[g[0]["fair_min_max"] for k, g in grouped.items()
+                   if k[0] == label and k[1] == x] for x in rates]
+        band(ax, rates, groups, color, style, name)
+    ax.set_title("Fairness: worst tenant ÷ best tenant (1 = fair)")
+    ax.set_ylabel("Min / max per-slice throughput")
+    ax.set_xlabel("Offered load (packets/slice/cycle)")
+    ax.set_ylim(0.7, 1.02)
+    ax.legend(loc="lower left")
     save(fig, "3_fairness_vs_load")
 
 
@@ -237,14 +241,15 @@ def fig_throughput_latency(rows):
              ("lat", "Cycles", "Average network latency"),
              ("p99", "Cycles", "Worst tenant's p99 network latency")]
     for ax, (key, ylabel, title) in zip(axes, specs):
-        for label, (name, color, style) in POLICY.items():
+        for label in SWEEP_PLOTTED:
+            name, color, style = POLICY[label]
             rates = sorted(x for (lab, x) in totals if lab == label)
             groups = [[t[key] for t in totals[(label, x)]] for x in rates]
             band(ax, rates, groups, color, style, name)
         ax.set_title(title), ax.set_ylabel(ylabel)
         ax.set_xlabel("Offered load (packets/slice/cycle)")
     h, lab = axes[0].get_legend_handles_labels()
-    fig.legend(h, lab, loc="lower center", ncol=5, bbox_to_anchor=(0.5, -0.08))
+    fig.legend(h, lab, loc="lower center", ncol=3, bbox_to_anchor=(0.5, -0.08))
     save(fig, "4_throughput_latency")
 
 
